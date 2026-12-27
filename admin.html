@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xclusive Store Admin</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<div id="loginScreen" class="login-wrap">
+  <form id="loginForm" class="login-card">
+    <div class="admin-logo">X</div>
+    <p class="eyebrow">XCLUSIVE STORE</p>
+    <h1>Admin Portal</h1>
+    <p class="muted">Sign in to manage your store.</p>
+    <input id="adminPassword" type="password" placeholder="Admin Password" required>
+    <button class="btn primary">Sign In</button>
+    <small>Demo password: <b>Xclusive@2026</b></small>
+  </form>
+</div>
+
+<div id="adminApp" class="admin-layout hidden">
+  <aside class="sidebar">
+    <a class="side-brand" href="index.html">Xclusive <span>Admin</span></a>
+    <div class="side-label">WORKSPACE</div>
+    <button data-tab="dashboard" class="side-link active">▦ Overview</button>
+    <button data-tab="products" class="side-link">▣ Products</button>
+    <button data-tab="orders" class="side-link">▤ Orders</button>
+    <button data-tab="returns" class="side-link">↩ Returns & Refunds</button>
+    <button data-tab="reviews" class="side-link">★ Reviews</button>
+    <a class="side-link" href="index.html">↗ View Store</a>
+    <button id="logoutBtn" class="side-link logout">Log Out</button>
+  </aside>
+
+  <main class="admin-main">
+    <header class="admin-top">
+      <div><small>STORE MANAGEMENT</small><h1 id="pageTitle">Overview</h1></div>
+      <span class="admin-pill">● Local Demo Mode</span>
+    </header>
+
+    <section id="dashboard" class="tab-panel">
+      <div class="stats">
+        <div><small>Total Products</small><strong id="statProducts">0</strong></div>
+        <div><small>Total Orders</small><strong id="statOrders">0</strong></div>
+        <div><small>Return Requests</small><strong id="statReturns">0</strong></div>
+        <div><small>Reviews</small><strong id="statReviews">0</strong></div>
+      </div>
+      <div class="panel">
+        <h2>Recent Orders</h2>
+        <div id="recentOrders"></div>
+      </div>
+    </section>
+
+    <section id="products" class="tab-panel hidden">
+      <div class="panel">
+        <h2 id="productFormTitle">Add New Product</h2>
+        <form id="productForm" class="form-grid">
+          <input name="name" placeholder="Product Name" required>
+          <div class="two">
+            <input name="price" type="number" min="0" step="0.01" placeholder="Price ₹" required>
+            <input name="oldPrice" type="number" min="0" step="0.01" placeholder="Old Price (optional)">
+          </div>
+          <div class="two">
+            <input name="category" placeholder="Category">
+            <input name="imageUrl" placeholder="Image URL (optional)">
+          </div>
+          <label>Upload Product Image
+            <input name="imageFile" type="file" accept="image/*">
+          </label>
+          <textarea name="description" placeholder="Product Description"></textarea>
+
+          <div class="policy-grid">
+            <label><input name="preorder" type="checkbox"> Pre-order Product</label>
+            <label><input name="available" type="checkbox" checked> Available for Sale</label>
+            <label><input name="returnAllowed" type="checkbox" checked> Return Allowed</label>
+            <label><input name="exchangeAllowed" type="checkbox" checked> Exchange Allowed</label>
+          </div>
+
+          <p class="hint">Use compressed images for the local demo.</p>
+          <button class="btn primary">Save Product</button>
+          <button type="button" id="cancelEdit" class="btn secondary hidden">Cancel Edit</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Product Catalogue</h2>
+        <div id="productTable"></div>
+      </div>
+    </section>
+
+    <section id="orders" class="tab-panel hidden">
+      <div class="panel">
+        <h2>All Orders</h2>
+        <div id="ordersTable"></div>
+      </div>
+    </section>
+
+    <section id="returns" class="tab-panel hidden">
+      <div class="panel">
+        <h2>Return, Exchange & Refund Requests</h2>
+        <div id="returnsTable"></div>
+      </div>
+    </section>
+
+    <section id="reviews" class="tab-panel hidden">
+      <div class="panel">
+        <h2>Customer Reviews</h2>
+        <div id="reviewsTable"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="adminToast" class="toast"></div>
+<script src="admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xclusive Store</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html">XCLUSIVE <span>STORE</span></a>
+  <div class="search">
+    <input id="searchInput" placeholder="Search products...">
+    <button id="searchBtn">Search</button>
+  </div>
+  <nav>
+    <button id="accountBtn">Account</button>
+    <button id="ordersBtn">My Orders</button>
+    <button id="wishlistBtn">♡ Wishlist <b id="wishCount">0</b></button>
+    <button id="cartBtn">🛒 Cart <b id="cartCount">0</b></button>
+  </nav>
+</header>
+
+<div class="subnav">
+  <span>☰ All Categories</span>
+  <span>Today's Deals</span>
+  <span>New Arrivals</span>
+  <span>Pre-order</span>
+  <span>Cash on Delivery</span>
+</div>
+
+<main>
+<section class="hero">
+  <div>
+    <p class="eyebrow">THE EVERYDAY SHOPPING DESTINATION</p>
+    <h1>Great Finds.<br><em>Better Everyday.</em></h1>
+    <p>Discover products, explore deals and shop with confidence.</p>
+    <button class="primary" onclick="document.getElementById('products').scrollIntoView()">Shop Now</button>
+  </div>
+  <div class="hero-art">
+    <div class="hero-circle"></div>
+    <div class="hero-card">X<br><small>EXCLUSIVE</small></div>
+  </div>
+</section>
+
+<section class="benefits">
+  <div>🚚 <b>Parcel Tracking</b><small>Track your order</small></div>
+  <div>↩ <b>Easy Returns</b><small>Product-wise policy</small></div>
+  <div>🔒 <b>COD Checkout</b><small>Pay on delivery</small></div>
+  <div>★ <b>Customer Reviews</b><small>Shopper feedback</small></div>
+</section>
+
+<section class="section" id="products">
+  <div class="section-head">
+    <div><p class="eyebrow">CURATED FOR YOU</p><h2>Shop Products</h2></div>
+    <div class="filters">
+      <select id="categoryFilter"><option value="">All Categories</option></select>
+      <select id="sortFilter">
+        <option value="featured">Featured</option>
+        <option value="low">Price: Low to High</option>
+        <option value="high">Price: High to Low</option>
+      </select>
+    </div>
+  </div>
+  <div id="productGrid" class="product-grid"></div>
+  <p id="emptyProducts" class="empty hidden">No products found.</p>
+</section>
+
+<section class="preorder-banner">
+  <div><p class="eyebrow">COMING SOON</p><h2>Pre-order Products</h2>
+  <p>Reserve selected products before they arrive.</p></div>
+  <button class="secondary" id="preorderBtn">Explore Pre-orders →</button>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div><p class="eyebrow">SHOPPER VOICES</p><h2>Customer Reviews</h2></div>
+    <button class="secondary" id="writeReviewBtn">Write a Review</button>
+  </div>
+  <div id="reviewList" class="review-grid"></div>
+</section>
+</main>
+
+<footer>
+  <h2>Xclusive Store</h2>
+  <p>Thoughtful finds for everyday living.</p>
+  <a href="admin.html">Admin Panel</a>
+  <p>© 2026 Xclusive Store</p>
+</footer>
+
+<div class="mobile-nav">
+  <button onclick="window.scrollTo(0,0)">⌂<small>Home</small></button>
+  <button onclick="wishlistView()">♡<small>Wishlist</small></button>
+  <button onclick="cartView()">🛒<small>Cart</small></button>
+  <button onclick="ordersView()">▤<small>Orders</small></button>
+</div>
+
+<div id="overlay" class="overlay hidden">
+  <div class="drawer">
+    <div class="drawer-head">
+      <h3 id="drawerTitle">Your Cart</h3>
+      <button id="closeDrawer" class="close">✕</button>
+    </div>
+    <div id="drawerBody"></div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
