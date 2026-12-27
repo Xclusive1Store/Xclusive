@@ -1,159 +1,71 @@
-```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Shop online at Xclusive Store.">
   <title>Xclusive Store</title>
   <link rel="stylesheet" href="style.css">
-
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="app.js" defer></script>
 </head>
-
 <body>
-
 <header>
   <h1>XCLUSIVE STORE</h1>
-
   <nav>
-    <a href="#shop">Shop</a>
-    <a href="#cart">Cart <span id="cart-count">0</span></a>
-    <a href="#account">Account</a>
-    <a href="admin.html">Admin</a>
+    <a href="#shop">Shop</a><a href="#cart">Cart (<span id="cart-count">0</span>)</a>
+    <a href="#account">Account</a><a href="admin.html">Admin</a>
   </nav>
 </header>
-
 <main>
+  <section class="hero"><h2>Discover Something Exclusive</h2><p>Shop your favourite products.</p><a class="btn" href="#shop">Shop Now</a></section>
 
-  <section class="hero">
-    <h2>Discover Something Exclusive</h2>
-    <p>Shop your favourite products.</p>
-    <a class="btn" href="#shop">Shop Now</a>
-  </section>
-
-  <!-- ACCOUNT -->
   <section id="account" class="panel">
     <h2>Your Account</h2>
-
-    <input id="auth-name" placeholder="Full name (signup)">
-    <input id="auth-phone" placeholder="Phone number">
-    <input id="auth-email" type="email" placeholder="Email">
-    <input id="auth-password" type="password" placeholder="Password">
-
-    <button onclick="signup()">Create Account</button>
-    <button onclick="login()">Login</button>
-    <button onclick="logout()">Logout</button>
-
-    <p id="auth-message"></p>
+    <div id="auth-logged-out">
+      <p>Create your own customer account, or log in with your existing account.</p>
+      <input id="auth-name" autocomplete="name" placeholder="Full name (for signup)">
+      <input id="auth-phone" autocomplete="tel" placeholder="Phone number (optional)">
+      <input id="auth-email" type="email" autocomplete="email" placeholder="Email address">
+      <input id="auth-password" type="password" autocomplete="current-password" placeholder="Password (minimum 6 characters)">
+      <div class="auth-actions"><button type="button" id="signup-button" onclick="signup()">Create Account</button><button type="button" id="login-button" onclick="login()">Login</button></div>
+    </div>
+    <div id="auth-logged-in" hidden><p id="auth-welcome"></p><button type="button" onclick="logout()">Logout</button></div>
+    <p id="auth-message" role="status" aria-live="polite"></p>
   </section>
 
-  <!-- SHOP -->
-  <section id="shop">
-    <h2>Our Products</h2>
-
-    <input
-      id="search"
-      placeholder="Search products..."
-      oninput="renderProducts()"
-    >
-
-    <select id="category-filter" onchange="renderProducts()">
-      <option value="">All Categories</option>
-    </select>
-
-    <div id="products" class="products"></div>
+  <section id="shop"><h2>Our Products</h2>
+    <input id="search" type="search" placeholder="Search products..." oninput="renderProducts()">
+    <select id="category-filter" onchange="renderProducts()"><option value="">All Categories</option></select>
+    <div id="products" class="products">Loading products...</div>
   </section>
 
-  <!-- CART AND CHECKOUT -->
   <section id="cart" class="panel">
-
-    <h2>Shopping Cart</h2>
-
-    <div id="cart-items"></div>
-
-    <h3 id="cart-total">Total: ₹0</h3>
-
-    <hr>
-
-    <h3>Select Payment Method</h3>
-
-    <button onclick="checkout('COD')">
-      Place COD Order
-    </button>
-
-    <button onclick="checkout('UPI')">
-      Place UPI Order
-    </button>
-
-    <p id="checkout-message"></p>
-
-    <hr>
-
-    <h3>UPI Payment Information</h3>
-
-    <p>
-      UPI payment details are configured by the store administrator.
-      Select Place UPI Order to create your order and open your UPI app.
-    </p>
-
-    <p>
-      Your payment status will remain Pending until verified by the store.
-    </p>
-
+    <h2>Shopping Cart</h2><div id="cart-items"></div><h3 id="cart-total">Total: ₹0</h3>
+    <hr><h3>Select Payment Method</h3>
+    <div class="checkout-actions"><button type="button" onclick="checkout('COD')">Place COD Order</button><button type="button" onclick="checkout('UPI')">Place UPI Order</button></div>
+    <p id="checkout-message" role="status" aria-live="polite"></p>
+    <div id="upi-payment-box" class="panel" hidden>
+      <h3>Complete UPI Payment</h3>
+      <p>Order: <strong id="checkout-upi-order"></strong></p>
+      <p>Payee: <strong id="checkout-upi-payee"></strong></p>
+      <p>UPI ID: <strong id="checkout-upi-id"></strong></p>
+      <p>Amount: <strong id="checkout-upi-amount"></strong></p>
+      <img id="checkout-upi-qr" alt="Store UPI QR code" hidden style="max-width:240px;width:100%;height:auto">
+      <p><a id="checkout-upi-link" class="btn" href="#" rel="nofollow">Open UPI App</a></p>
+      <p>Payment remains Pending until the store administrator verifies it. Keep your UPI reference number.</p>
+    </div>
   </section>
 
-  <!-- MY ORDERS -->
-  <section class="panel">
+  <section class="panel"><h2>My Orders</h2><button type="button" onclick="loadMyOrders()">Refresh Orders</button><div id="my-orders">Log in to see your orders.</div></section>
 
-    <h2>My Orders</h2>
-
-    <button onclick="loadMyOrders()">
-      Refresh Orders
-    </button>
-
-    <div id="my-orders"></div>
-
+  <section class="panel"><h2>Write a Review</h2>
+    <select id="review-product"><option value="">Select a product</option></select>
+    <input id="review-rating" type="number" min="1" max="5" step="1" placeholder="Rating (1-5)">
+    <textarea id="review-comment" placeholder="Your review"></textarea>
+    <button type="button" onclick="submitReview()">Submit Review</button><p id="review-message" role="status"></p>
   </section>
-
-  <!-- REVIEWS -->
-  <section class="panel">
-
-    <h2>Write a Review</h2>
-
-    <input
-      id="review-product"
-      placeholder="Product ID"
-    >
-
-    <input
-      id="review-rating"
-      type="number"
-      min="1"
-      max="5"
-      placeholder="Rating 1-5"
-    >
-
-    <textarea
-      id="review-comment"
-      placeholder="Your review"
-    ></textarea>
-
-    <button onclick="submitReview()">
-      Submit Review
-    </button>
-
-    <div id="review-message"></div>
-
-  </section>
-
 </main>
-
-<footer>
-  Xclusive Store © 2026
-</footer>
-
-</body>
-</html>
-```
+<footer>Xclusive Store © 2026</footer>
+</body></html>

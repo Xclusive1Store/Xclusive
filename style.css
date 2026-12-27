@@ -53,3 +53,13 @@ button:hover,.btn:hover{background:#a66bf0}
 .old-price{text-decoration:line-through;color:#999}
 footer{text-align:center;padding:25px;color:#aaa}
 .small{font-size:13px;color:#bbb}
+[hidden]{display:none!important}
+button:disabled{opacity:.55;cursor:not-allowed}
+input[type=checkbox]{display:inline-block;width:auto;margin-right:8px}
+label{display:block;margin:10px 0;color:#ddd}
+.auth-actions,.checkout-actions{display:flex;flex-wrap:wrap;gap:8px}
+#auth-welcome{color:#d7b7ff;font-weight:bold}
+#upi-payment-box{border:1px solid #8b50db}
+#upi-payment-box img{display:block;margin:15px auto;background:#fff;padding:8px;border-radius:10px}
+.status-pill{display:inline-block;padding:4px 9px;border-radius:20px;background:#33234c;color:#e9d5ff;font-size:12px}
+@media(max-width:600px){header{align-items:flex-start}header h1{font-size:22px}.hero h2{font-size:28px}main{padding:12px}.panel{padding:16px}}

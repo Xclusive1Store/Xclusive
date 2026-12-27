@@ -1,13 +1,6 @@
-```sql
--- ==========================================
--- XCLUSIVE STORE
--- COD + UPI ORDER FUNCTION
--- ==========================================
-
-DROP FUNCTION IF EXISTS public.create_store_order(
-  text,text,text,text,text,text,jsonb
-);
-
+-- XCLUSIVE STORE: COD + UPI ORDER FUNCTION
+-- Safe to re-run: no DROP TABLE, DROP FUNCTION, DELETE or TRUNCATE.
+-- Uses the existing public.products, public.orders and public.order_items tables.
 CREATE OR REPLACE FUNCTION public.create_store_order(
   p_customer_name text,
   p_phone text,
@@ -22,175 +15,70 @@ RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $$
+AS $function$
 DECLARE
   v_order_id uuid;
-  v_number text;
-  v_item jsonb;
-  v_product public.products%ROWTYPE;
-  v_qty integer;
-  v_subtotal numeric := 0;
-  v_total numeric;
-  v_shipping numeric := 0;
+  v_order_number text;
   v_method text;
+  v_total numeric := 0;
+  v_line record;
+  v_product public.products%ROWTYPE;
 BEGIN
-
-  -- LOGIN CHECK
-  IF auth.uid() IS NULL THEN
-    RAISE EXCEPTION 'Please login first';
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Please login first'; END IF;
+  IF COALESCE(trim(p_customer_name),'')='' OR COALESCE(trim(p_phone),'')='' OR COALESCE(trim(p_address),'')='' THEN
+    RAISE EXCEPTION 'Customer name, phone and address are required';
   END IF;
-
-  -- PAYMENT METHOD CHECK
-  v_method := upper(trim(p_payment_method));
-
-  IF v_method NOT IN ('COD','UPI') THEN
-    RAISE EXCEPTION 'Invalid payment method';
-  END IF;
-
-  -- CUSTOMER DETAILS
-  IF p_customer_name IS NULL OR trim(p_customer_name) = ''
-     OR p_phone IS NULL OR trim(p_phone) = ''
-     OR p_address IS NULL OR trim(p_address) = '' THEN
-    RAISE EXCEPTION 'Customer details are required';
-  END IF;
-
-  -- CART CHECK
-  IF p_items IS NULL
-     OR jsonb_typeof(p_items) <> 'array'
-     OR jsonb_array_length(p_items) = 0 THEN
+  v_method := upper(trim(COALESCE(p_payment_method,'COD')));
+  IF v_method NOT IN ('COD','UPI') THEN RAISE EXCEPTION 'Invalid payment method'; END IF;
+  IF p_items IS NULL OR jsonb_typeof(p_items)<>'array' OR jsonb_array_length(p_items)=0 THEN
     RAISE EXCEPTION 'Cart is empty';
   END IF;
-
-  -- CALCULATE TOTAL AND CHECK STOCK
-  FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
-  LOOP
-
-    IF NOT (v_item ? 'product_id')
-       OR NOT (v_item ? 'quantity') THEN
-      RAISE EXCEPTION 'Invalid cart item';
-    END IF;
-
-    IF (v_item->>'quantity') !~ '^[0-9]+$' THEN
-      RAISE EXCEPTION 'Invalid quantity';
-    END IF;
-
-    v_qty := (v_item->>'quantity')::integer;
-
-    IF v_qty < 1 OR v_qty > 100 THEN
-      RAISE EXCEPTION 'Invalid quantity';
-    END IF;
-
-    SELECT * INTO v_product
-    FROM public.products
-    WHERE id = (v_item->>'product_id')::uuid
-    FOR UPDATE;
-
-    IF NOT FOUND OR v_product.is_available IS NOT TRUE THEN
-      RAISE EXCEPTION 'Product unavailable';
-    END IF;
-
-    IF v_product.is_preorder IS NOT TRUE
-       AND v_product.stock < v_qty THEN
-      RAISE EXCEPTION 'Insufficient stock for %', v_product.name;
-    END IF;
-
-    v_subtotal := v_subtotal + (v_product.price * v_qty);
-
+  -- Validate every cart row before locking products.
+  FOR v_line IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+    IF COALESCE(v_line.value->>'product_id',v_line.value->>'id') IS NULL THEN RAISE EXCEPTION 'Product ID missing'; END IF;
+    IF COALESCE(v_line.value->>'quantity','') !~ '^[0-9]+$' THEN RAISE EXCEPTION 'Invalid quantity'; END IF;
+    IF (v_line.value->>'quantity')::integer < 1 OR (v_line.value->>'quantity')::integer > 100 THEN RAISE EXCEPTION 'Invalid quantity'; END IF;
+    PERFORM COALESCE(v_line.value->>'product_id',v_line.value->>'id')::uuid;
   END LOOP;
-
-  -- TOTAL
-  v_total := v_subtotal + v_shipping;
-
-  v_number := 'XS-' ||
-    upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
-
-  -- CREATE ORDER
-  INSERT INTO public.orders (
-    order_number,
-    customer_id,
-    customer_name,
-    phone,
-    address,
-    city,
-    state,
-    pincode,
-    payment_method,
-    payment_status,
-    order_status,
-    subtotal,
-    shipping_charge,
-    total
-  )
-  VALUES (
-    v_number,
-    auth.uid(),
-    p_customer_name,
-    p_phone,
-    p_address,
-    p_city,
-    p_state,
-    p_pincode,
-    v_method,
-    'Pending',
-    'New',
-    v_subtotal,
-    v_shipping,
-    v_total
-  )
+  -- Group duplicate product rows, lock products in stable order and calculate DB-side total.
+  FOR v_line IN
+    SELECT COALESCE(value->>'product_id',value->>'id')::uuid AS product_id,
+           SUM((value->>'quantity')::integer)::integer AS quantity
+    FROM jsonb_array_elements(p_items)
+    GROUP BY COALESCE(value->>'product_id',value->>'id')::uuid
+    ORDER BY COALESCE(value->>'product_id',value->>'id')::uuid
+  LOOP
+    SELECT * INTO v_product FROM public.products
+    WHERE id=v_line.product_id AND is_available IS TRUE FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Product unavailable: %',v_line.product_id; END IF;
+    IF COALESCE(v_product.is_preorder,false)=false AND COALESCE(v_product.stock,0)<v_line.quantity THEN
+      RAISE EXCEPTION 'Insufficient stock for %',v_product.name;
+    END IF;
+    IF v_product.price IS NULL OR v_product.price<0 THEN RAISE EXCEPTION 'Invalid product price'; END IF;
+    v_total := v_total + (v_product.price*v_line.quantity);
+  END LOOP;
+  v_order_number := 'XS-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,12));
+  INSERT INTO public.orders(order_number,customer_id,customer_name,phone,address,city,state,pincode,payment_method,payment_status,order_status,subtotal,shipping_charge,total)
+  VALUES(v_order_number,auth.uid(),trim(p_customer_name),trim(p_phone),trim(p_address),p_city,p_state,p_pincode,v_method,'Pending','New',v_total,0,v_total)
   RETURNING id INTO v_order_id;
-
-  -- INSERT ORDER ITEMS AND UPDATE STOCK
-  FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
+  FOR v_line IN
+    SELECT COALESCE(value->>'product_id',value->>'id')::uuid AS product_id,
+           SUM((value->>'quantity')::integer)::integer AS quantity
+    FROM jsonb_array_elements(p_items)
+    GROUP BY COALESCE(value->>'product_id',value->>'id')::uuid
+    ORDER BY COALESCE(value->>'product_id',value->>'id')::uuid
   LOOP
-
-    v_qty := (v_item->>'quantity')::integer;
-
-    SELECT * INTO v_product
-    FROM public.products
-    WHERE id = (v_item->>'product_id')::uuid
-    FOR UPDATE;
-
-    INSERT INTO public.order_items (
-      order_id,
-      product_id,
-      product_name,
-      product_image,
-      price,
-      quantity
-    )
-    VALUES (
-      v_order_id,
-      v_product.id,
-      v_product.name,
-      v_product.image_url,
-      v_product.price,
-      v_qty
-    );
-
-    IF v_product.is_preorder IS NOT TRUE THEN
-
-      UPDATE public.products
-      SET
-        stock = stock - v_qty,
-        is_available = CASE
-          WHEN stock - v_qty <= 0 THEN false
-          ELSE true
-        END
-      WHERE id = v_product.id;
-
+    SELECT * INTO v_product FROM public.products WHERE id=v_line.product_id;
+    INSERT INTO public.order_items(order_id,product_id,product_name,product_image,price,quantity)
+    VALUES(v_order_id,v_product.id,v_product.name,v_product.image_url,v_product.price,v_line.quantity);
+    IF COALESCE(v_product.is_preorder,false)=false THEN
+      UPDATE public.products SET stock=stock-v_line.quantity,
+        is_available=CASE WHEN stock-v_line.quantity<=0 THEN false ELSE true END
+      WHERE id=v_product.id;
     END IF;
-
   END LOOP;
-
   RETURN v_order_id;
-
 END;
-$$;
-
--- PERMISSIONS
-REVOKE ALL ON FUNCTION public.create_store_order(
-  text,text,text,text,text,text,jsonb,text
-) FROM PUBLIC, anon;
-
-GRANT EXECUTE ON FUNCTION public.create_store_order(
-  text,text,text,text,text,text
+$function$;
+REVOKE ALL ON FUNCTION public.create_store_order(text,text,text,text,text,text,jsonb,text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_store_order(text,text,text,text,text,text,jsonb,text) TO authenticated;
