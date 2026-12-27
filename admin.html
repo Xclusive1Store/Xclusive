@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xclusive Store Admin</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="admin.js" defer></script>
+</head>
+<body>
+<header>
+<h1>XCLUSIVE ADMIN</h1>
+<a href="index.html">Back to Store</a>
+</header>
+<main>
+<section class="panel">
+<h2>Admin Login</h2>
+<input id="email" type="email" placeholder="Admin email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="adminLogin()">Login</button>
+<button onclick="adminLogout()">Logout</button>
+<p id="admin-message"></p>
+</section>
+
+<div id="dashboard" hidden>
+<section class="panel">
+<h2>Add / Edit Product</h2>
+<input id="product-id" placeholder="Product ID (leave blank for new)">
+<input id="product-name" placeholder="Product name">
+<textarea id="product-description" placeholder="Description"></textarea>
+<input id="product-price" type="number" placeholder="Price">
+<input id="product-old-price" type="number" placeholder="Old price (optional)">
+<input id="product-stock" type="number" placeholder="Stock">
+<select id="product-category"><option value="">No category</option></select>
+<input id="product-image" type="file" accept="image/png,image/jpeg,image/webp">
+<label><input id="product-preorder" type="checkbox"> Pre-order</label>
+<label><input id="product-return" type="checkbox"> Return allowed</label>
+<label><input id="product-exchange" type="checkbox"> Exchange allowed</label>
+<button onclick="saveProduct()">Save Product</button>
+<button onclick="clearProductForm()">Clear Form</button>
+</section>
+
+<section class="panel">
+<h2>Products</h2>
+<div id="admin-products"></div>
+</section>
+
+<section class="panel">
+<h2>Orders</h2>
+<div id="admin-orders"></div>
+</section>
+
+<section class="panel">
+<h2>Return / Exchange Requests</h2>
+<div id="admin-returns"></div>
+</section>
+</div>
+</main>
+</body>
+</html>
