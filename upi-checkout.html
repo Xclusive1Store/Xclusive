@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UPI Payment - Xclusive Store</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+body{font-family:Arial;background:#111;color:white;padding:20px}
+.card{max-width:450px;margin:30px auto;background:#202020;padding:20px;border-radius:15px;text-align:center}
+img{max-width:230px;width:100%;margin:15px auto}
+input,button{width:100%;padding:12px;margin:10px 0;box-sizing:border-box}
+button{background:#8b5cf6;color:white;border:0;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="card">
+<h2>Pay with UPI</h2>
+<p id="message">Loading payment details...</p>
+<div id="details" hidden>
+<img id="qr" alt="Store UPI QR">
+<p>UPI ID: <strong id="upi"></strong></p>
+<p>Payee: <strong id="payee"></strong></p>
+<button id="pay">Open UPI App</button>
+<p>After payment, keep your UPI reference number for order verification.</p>
+</div>
+</div>
+
+<script src="upi-checkout.js"></script>
+</body>
+</html>
