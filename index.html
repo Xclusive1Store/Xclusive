@@ -1,71 +1,36 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Shop online at Xclusive Store.">
-  <title>Xclusive Store</title>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#171025"><title>Xclusive Store</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="app.js" defer></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
-<header>
-  <h1>XCLUSIVE STORE</h1>
-  <nav>
-    <a href="#shop">Shop</a><a href="#cart">Cart (<span id="cart-count">0</span>)</a>
-    <a href="#account">Account</a><a href="admin.html">Admin</a>
-  </nav>
+<header class="site-header">
+  <a class="brand" href="#home">XCLUSIVE <span>STORE</span></a>
+  <nav><a href="#products-section">Shop</a><a href="#cart-section">Cart <b id="cart-count">0</b></a><a href="#account-section">Account</a><a href="admin.html">Admin</a></nav>
 </header>
-<main>
-  <section class="hero"><h2>Discover Something Exclusive</h2><p>Shop your favourite products.</p><a class="btn" href="#shop">Shop Now</a></section>
+<main id="home">
+  <section class="hero"><div><p class="eyebrow">CURATED FOR YOU</p><h1>Discover Something <span>Exclusive.</span></h1><p>Explore products picked to make every day better.</p><a class="button primary" href="#products-section">Shop now</a></div></section>
 
-  <section id="account" class="panel">
-    <h2>Your Account</h2>
-    <div id="auth-logged-out">
-      <p>Create your own customer account, or log in with your existing account.</p>
-      <input id="auth-name" autocomplete="name" placeholder="Full name (for signup)">
-      <input id="auth-phone" autocomplete="tel" placeholder="Phone number (optional)">
-      <input id="auth-email" type="email" autocomplete="email" placeholder="Email address">
-      <input id="auth-password" type="password" autocomplete="current-password" placeholder="Password (minimum 6 characters)">
-      <div class="auth-actions"><button type="button" id="signup-button" onclick="signup()">Create Account</button><button type="button" id="login-button" onclick="login()">Login</button></div>
-    </div>
-    <div id="auth-logged-in" hidden><p id="auth-welcome"></p><button type="button" onclick="logout()">Logout</button></div>
-    <p id="auth-message" role="status" aria-live="polite"></p>
-  </section>
-
-  <section id="shop"><h2>Our Products</h2>
-    <input id="search" type="search" placeholder="Search products..." oninput="renderProducts()">
-    <select id="category-filter" onchange="renderProducts()"><option value="">All Categories</option></select>
-    <div id="products" class="products">Loading products...</div>
-  </section>
-
-  <section id="cart" class="panel">
-    <h2>Shopping Cart</h2><div id="cart-items"></div><h3 id="cart-total">Total: ₹0</h3>
-    <hr><h3>Select Payment Method</h3>
-    <div class="checkout-actions"><button type="button" onclick="checkout('COD')">Place COD Order</button><button type="button" onclick="checkout('UPI')">Place UPI Order</button></div>
-    <p id="checkout-message" role="status" aria-live="polite"></p>
-    <div id="upi-payment-box" class="panel" hidden>
-      <h3>Complete UPI Payment</h3>
-      <p>Order: <strong id="checkout-upi-order"></strong></p>
-      <p>Payee: <strong id="checkout-upi-payee"></strong></p>
-      <p>UPI ID: <strong id="checkout-upi-id"></strong></p>
-      <p>Amount: <strong id="checkout-upi-amount"></strong></p>
-      <img id="checkout-upi-qr" alt="Store UPI QR code" hidden style="max-width:240px;width:100%;height:auto">
-      <p><a id="checkout-upi-link" class="btn" href="#" rel="nofollow">Open UPI App</a></p>
-      <p>Payment remains Pending until the store administrator verifies it. Keep your UPI reference number.</p>
+  <section class="panel account-panel" id="account-section">
+    <div class="section-heading"><div><p class="eyebrow">YOUR ACCOUNT</p><h2>Account & sign in</h2></div></div>
+    <div id="signed-in-view" class="signed-in" hidden><div class="signed-in-main"><span class="status-dot"></span><strong id="welcome-user">You are signed in</strong><p class="muted">Your session is saved securely on this device.</p><form id="delivery-form" class="delivery-form"><h3>Delivery details</h3><input id="profile-phone" placeholder="Phone number" inputmode="tel" required><input id="profile-address" placeholder="Full delivery address" required><div class="delivery-fields"><input id="profile-city" placeholder="City" required><input id="profile-state" placeholder="State" required><input id="profile-pincode" placeholder="PIN code" inputmode="numeric" required></div><button class="button secondary" type="submit">Save delivery details</button><span id="profile-message" class="form-message" role="status" aria-live="polite"></span></form></div><button class="button secondary" id="logout-btn" type="button">Logout</button></div>
+    <div id="auth-view" class="auth-grid">
+      <form id="signup-form" class="auth-card"><h3>Create account</h3><label>Full name<input id="auth-name" autocomplete="name" required></label><label>Phone<input id="auth-phone" autocomplete="tel" inputmode="tel" required></label><label>Email<input id="signup-email" type="email" autocomplete="email" required></label><label>Password<input id="signup-password" type="password" minlength="6" autocomplete="new-password" required></label><button class="button primary full" id="signup-btn" type="submit">Create account</button><p class="form-message" id="signup-message" role="status" aria-live="polite"></p></form>
+      <form id="login-form" class="auth-card"><h3>Welcome back</h3><label>Email<input id="login-email" type="email" autocomplete="username" required></label><label>Password<input id="login-password" type="password" autocomplete="current-password" required></label><button class="button primary full" id="login-btn" type="submit">Login</button><p class="form-message" id="login-message" role="status" aria-live="polite"></p></form>
     </div>
   </section>
 
-  <section class="panel"><h2>My Orders</h2><button type="button" onclick="loadMyOrders()">Refresh Orders</button><div id="my-orders">Log in to see your orders.</div></section>
+  <section id="products-section" class="store-section"><div class="section-heading"><div><p class="eyebrow">THE COLLECTION</p><h2>Our products</h2></div><div class="filters"><input id="search" type="search" placeholder="Search products…" aria-label="Search products"><select id="category-filter" aria-label="Filter by category"><option value="">All categories</option></select></div></div><div id="products" class="products-grid"><p class="muted">Loading products…</p></div></section>
 
-  <section class="panel"><h2>Write a Review</h2>
-    <select id="review-product"><option value="">Select a product</option></select>
-    <input id="review-rating" type="number" min="1" max="5" step="1" placeholder="Rating (1-5)">
-    <textarea id="review-comment" placeholder="Your review"></textarea>
-    <button type="button" onclick="submitReview()">Submit Review</button><p id="review-message" role="status"></p>
-  </section>
+  <section id="cart-section" class="panel"><div class="section-heading"><div><p class="eyebrow">READY WHEN YOU ARE</p><h2>Shopping cart</h2></div></div><div id="cart-items"><p class="muted">Your cart is empty.</p></div><div class="cart-footer"><strong>Total: <span id="cart-total">₹0</span></strong><div><button class="button secondary" id="cod-btn" type="button">Place COD order</button><button class="button primary" id="upi-btn" type="button">Place UPI order</button></div></div><p id="checkout-message" class="form-message" role="status" aria-live="polite"></p></section>
+
+  <section id="orders-section" class="panel"><div class="section-heading"><div><p class="eyebrow">YOUR PURCHASES</p><h2>My orders</h2></div><button class="button secondary" id="refresh-orders" type="button">Refresh orders</button></div><div id="my-orders"><p class="muted">Sign in to view your orders.</p></div></section>
+  <section id="review-section" class="panel"><div class="section-heading"><div><p class="eyebrow">SHARE YOUR EXPERIENCE</p><h2>Write a review</h2></div></div><form id="review-form" class="review-form"><select id="review-product" required><option value="">Select a product</option></select><select id="review-rating" required><option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option><option value="2">2 stars</option><option value="1">1 star</option></select><textarea id="review-comment" placeholder="Your review" maxlength="1000"></textarea><button class="button primary" type="submit">Submit review</button></form><p id="review-message" class="form-message" role="status" aria-live="polite"></p></section>
 </main>
 <footer>Xclusive Store © 2026</footer>
 </body></html>

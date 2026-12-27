@@ -1,212 +1,186 @@
-/* Xclusive Store customer application. No secret/service-role key belongs here. */
-const db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-});
-
-let products = [];
-let categories = [];
-let cart = [];
-try { const saved = JSON.parse(localStorage.getItem('xs_cart') || '[]'); cart = Array.isArray(saved) ? saved : []; }
-catch { cart = []; }
-
-const $ = id => document.getElementById(id);
-const money = n => '₹' + Number(n || 0).toLocaleString('en-IN');
-function message(id, text) { const el=$(id); if(el) el.textContent=text || ''; }
-function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function persistCart(){ localStorage.setItem('xs_cart', JSON.stringify(cart)); renderCart(); }
-function cartItemId(item){ return item.product_id || item.id; }
-function cartQuantity(item){ return Number(item.quantity ?? item.qty ?? 1); }
-function updateAuthUI(user){
-  if($('auth-logged-out')) $('auth-logged-out').hidden=!!user;
-  if($('auth-logged-in')) $('auth-logged-in').hidden=!user;
-  if(user){
-    const label=user.user_metadata?.full_name || user.email || 'Customer';
-    message('auth-welcome', `Welcome, ${label}`);
-  } else message('auth-welcome','');
-}
-
-async function saveProfile(user, name='', phone=''){
-  if(!user) return;
-  const profile={id:user.id, full_name:name || user.user_metadata?.full_name || '', phone:phone || user.user_metadata?.phone || ''};
-  const {error}=await db.from('profiles').upsert(profile,{onConflict:'id'});
-  if(error) console.warn('Profile save:',error.message);
-}
-
-async function signup(){
-  const name=$('auth-name')?.value.trim() || '';
-  const phone=$('auth-phone')?.value.trim() || '';
-  const email=$('auth-email')?.value.trim() || '';
-  const password=$('auth-password')?.value || '';
-  if(!name || !email || password.length<6) return message('auth-message','Enter your name, email and a password of at least 6 characters.');
-  const {data,error}=await db.auth.signUp({email,password,options:{data:{full_name:name,phone}}});
-  if(error) return message('auth-message',error.message);
-  if(data.session && data.user){
-    await saveProfile(data.user,name,phone); updateAuthUI(data.user); message('auth-message','Account created and logged in.'); await loadMyOrders();
-  } else {
-    message('auth-message','Account created. Check your email to confirm it, then log in. If confirmation is disabled, you may be logged in automatically.');
-  }
-}
-
-async function login(){
-  const email=$('auth-email')?.value.trim() || '';
-  const password=$('auth-password')?.value || '';
-  if(!email || !password) return message('auth-message','Enter your email and password.');
-  const {data,error}=await db.auth.signInWithPassword({email,password});
-  if(error) return message('auth-message',error.message);
-  updateAuthUI(data.user); await saveProfile(data.user); await loadMyOrders();
-  message('auth-message','Login successful.');
-}
-
-async function logout(){
-  const {error}=await db.auth.signOut();
-  if(error) return message('auth-message',error.message);
-  updateAuthUI(null); message('auth-message','Logged out successfully.');
-  message('my-orders','Log in to see your orders.');
-  if($('upi-payment-box')) $('upi-payment-box').hidden=true;
-}
-
-async function loadStore(){
-  if(!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY) return message('products','Supabase configuration is missing. Check config.js.');
-  const [p,c]=await Promise.all([
-    db.from('products').select('*').eq('is_available',true).order('created_at',{ascending:false}),
-    db.from('categories').select('*').order('name')
-  ]);
-  if(p.error){ console.error(p.error); return message('products','Could not load products: '+p.error.message); }
-  products=p.data || []; categories=c.data || [];
-  const filter=$('category-filter');
-  if(filter) filter.innerHTML='<option value="">All Categories</option>'+categories.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
-  const reviewSelect=$('review-product');
-  if(reviewSelect) reviewSelect.innerHTML='<option value="">Select a product</option>'+products.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-  renderProducts(); renderCart();
-}
-
-function renderProducts(){
-  const box=$('products'); if(!box) return;
-  const term=($('search')?.value || '').toLowerCase();
-  const cat=$('category-filter')?.value || '';
-  const list=products.filter(p=>String(p.name||'').toLowerCase().includes(term) && (!cat || p.category_id===cat));
-  box.innerHTML=list.map(p=>`<article class="product">
-    ${p.image_url?`<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy">`:''}
-    <h3>${esc(p.name)}</h3><p>${esc(p.description||'')}</p><p class="price">${money(p.price)}</p>
-    ${p.old_price?`<p class="old-price">${money(p.old_price)}</p>`:''}
-    <p>${p.is_preorder?'Pre-order':`Stock: ${Number(p.stock||0)}`}</p>
-    <button type="button" ${(!p.is_preorder && Number(p.stock||0)<=0)?'disabled':''} onclick="addToCart('${esc(p.id)}')">Add to Cart</button>
-  </article>`).join('') || '<p>No products found.</p>';
-}
-
-function addToCart(id){
-  const p=products.find(x=>x.id===id); if(!p) return;
-  const found=cart.find(x=>cartItemId(x)===id);
-  if(found) found.quantity=cartQuantity(found)+1; else cart.push({product_id:id,quantity:1});
-  persistCart(); message('checkout-message',`${p.name} added to cart.`);
-}
-function changeQty(id,delta){
-  const item=cart.find(x=>cartItemId(x)===id); if(!item) return;
-  item.quantity=cartQuantity(item)+delta;
-  if(item.quantity<=0) cart=cart.filter(x=>cartItemId(x)!==id);
-  persistCart();
-}
-function renderCart(){
-  const box=$('cart-items'); if(!box) return;
-  let total=0,count=0;
-  const rows=cart.map(item=>{
-    const id=cartItemId(item), qty=cartQuantity(item), p=products.find(x=>x.id===id);
-    if(!p) return `<div class="product"><p>Unavailable item</p><button type="button" onclick="changeQty('${esc(id)}',-999)">Remove</button></div>`;
-    const line=Number(p.price||0)*qty; total+=line; count+=qty;
-    return `<div class="product"><strong>${esc(p.name)}</strong><p>${money(p.price)} × ${qty} = ${money(line)}</p>
-      <button type="button" onclick="changeQty('${esc(id)}',-1)">−</button><button type="button" onclick="changeQty('${esc(id)}',1)">+</button><button type="button" onclick="changeQty('${esc(id)}',-999)">Remove</button></div>`;
+/* Xclusive Store frontend. Supabase auth session persistence is handled by supabase-js. */
+(() => {
+  'use strict';
+  const db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
-  box.innerHTML=rows.join('') || '<p>Your cart is empty.</p>';
-  message('cart-total','Total: '+money(total)); message('cart-count',String(count));
-}
+  const $ = id => document.getElementById(id);
+  const money = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let products = [], categories = [], currentUser = null;
+  let cart = [];
+  try { cart = JSON.parse(localStorage.getItem('xs_cart') || '[]'); if (!Array.isArray(cart)) cart = []; } catch { cart = []; }
+  let authBusy = false;
+  const setMessage = (id, text, isError = false) => { const el = $(id); if (el) { el.textContent = text; el.style.color = isError ? '#ff9b9b' : ''; } };
+  const setBusy = (button, busy, busyText, normalText) => { if (!button) return; button.disabled = busy; button.textContent = busy ? busyText : normalText; };
 
-async function getUPISettings(){
-  const {data,error}=await db.from('payment_settings').select('upi_id,payee_name,qr_image_url').eq('id',true).maybeSingle();
-  if(error) throw new Error('Could not load UPI settings: '+error.message);
-  if(!data?.upi_id) throw new Error('UPI has not been configured by the store administrator yet.');
-  return data;
-}
-
-async function checkout(method='COD'){
-  const {data:{user},error:userError}=await db.auth.getUser();
-  if(userError || !user){ message('checkout-message','Please create a customer account or log in first.'); $('account')?.scrollIntoView({behavior:'smooth'}); return; }
-  const items=cart.map(x=>({product_id:cartItemId(x),quantity:cartQuantity(x)})).filter(x=>x.product_id && Number.isInteger(x.quantity) && x.quantity>0);
-  if(!items.length) return message('checkout-message','Your cart is empty.');
-  method=String(method).toUpperCase();
-  let upi=null;
-  if(method==='UPI'){ try{upi=await getUPISettings();}catch(e){return message('checkout-message',e.message);} }
-  if(!['COD','UPI'].includes(method)) return message('checkout-message','Invalid payment method.');
-
-  let profile={};
-  const pr=await db.from('profiles').select('full_name,phone,address,city,state,pincode').eq('id',user.id).maybeSingle();
-  if(!pr.error && pr.data) profile=pr.data;
-  const name=prompt('Customer name:',profile.full_name||user.user_metadata?.full_name||''); if(name===null)return;
-  const phone=prompt('Phone number:',profile.phone||user.user_metadata?.phone||''); if(phone===null)return;
-  const address=prompt('Full delivery address:',profile.address||''); if(address===null)return;
-  const city=prompt('City:',profile.city||''); if(city===null)return;
-  const state=prompt('State:',profile.state||''); if(state===null)return;
-  const pincode=prompt('PIN code:',profile.pincode||''); if(pincode===null)return;
-  if(!name.trim()||!phone.trim()||!address.trim()) return message('checkout-message','Name, phone and delivery address are required.');
-
-  const {data:orderId,error}=await db.rpc('create_store_order',{
-    p_customer_name:name.trim(),p_phone:phone.trim(),p_address:address.trim(),
-    p_city:city.trim(),p_state:state.trim(),p_pincode:pincode.trim(),
-    p_items:items,p_payment_method:method
-  });
-  if(error){console.error(error);return message('checkout-message','Order failed: '+error.message);}
-  const {data:order}=await db.from('orders').select('order_number,total').eq('id',orderId).maybeSingle();
-  const orderNumber=order?.order_number || orderId;
-  let amount=Number(order?.total);
-  if(!Number.isFinite(amount)||amount<=0) amount=items.reduce((sum,item)=>sum+Number(products.find(p=>p.id===item.product_id)?.price||0)*item.quantity,0);
-  cart=[]; persistCart(); await loadMyOrders();
-  if(method==='UPI'){
-    showUPIPayment(upi,amount,orderNumber);
-    message('checkout-message',`Order ${orderNumber} created. Payment is Pending until the admin verifies it.`);
-  }else{
-    if($('upi-payment-box')) $('upi-payment-box').hidden=true;
-    message('checkout-message',`Order ${orderNumber} placed successfully. Payment status: Pending.`);
+  async function refreshAuth() {
+    const { data, error } = await db.auth.getSession();
+    if (error) console.warn('Session check:', error.message);
+    applyAuth(data?.session?.user || null);
   }
-}
+  function applyAuth(user) {
+    currentUser = user;
+    $('auth-view').hidden = !!user;
+    $('signed-in-view').hidden = !user;
+    if (user) {
+      $('welcome-user').textContent = `Signed in as ${user.email || 'customer'}`;
+      setMessage('login-message', 'Login successful! Welcome back.');
+      loadProfile(); loadOrders();
+    } else {
+      $('welcome-user').textContent = '';
+      $('my-orders').innerHTML = '<p class="muted">Sign in to view your orders.</p>';
+    }
+  }
+  db.auth.onAuthStateChange((_event, session) => {
+    // Avoid making Supabase calls directly inside the auth callback.
+    queueMicrotask(() => applyAuth(session?.user || null));
+  });
 
-function showUPIPayment(settings,amount,orderNumber){
-  const box=$('upi-payment-box'); if(!box)return;
-  message('checkout-upi-id',settings.upi_id); message('checkout-upi-payee',settings.payee_name||'Xclusive Store');
-  message('checkout-upi-amount',money(amount)); message('checkout-upi-order',orderNumber);
-  const qr=$('checkout-upi-qr');
-  if(settings.qr_image_url){qr.src=settings.qr_image_url;qr.hidden=false;} else qr.hidden=true;
-  const params=new URLSearchParams({pa:settings.upi_id,pn:settings.payee_name||'Xclusive Store',am:Number(amount).toFixed(2),cu:'INR',tn:`Xclusive Store ${orderNumber}`});
-  $('checkout-upi-link').href='upi://pay?'+params.toString();
-  box.hidden=false; box.scrollIntoView({behavior:'smooth',block:'center'});
-}
+  $('signup-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (authBusy) return;
+    const name = $('auth-name').value.trim(), phone = $('auth-phone').value.trim();
+    const email = $('signup-email').value.trim(), password = $('signup-password').value;
+    if (!name || !phone || !email || password.length < 6) return setMessage('signup-message', 'Name, valid email and at least 6-character password are required.', true);
+    authBusy = true; setBusy($('signup-btn'), true, 'Creating account…', 'Create account');
+    setMessage('signup-message', 'Account creation request sent. Please wait…');
+    try {
+      const { data, error } = await db.auth.signUp({ email, password, options: { data: { full_name: name, phone } } });
+      if (error) throw error;
+      if (data.session && data.user) {
+        const { error: profileError } = await db.from('profiles').upsert({ id: data.user.id, full_name: name, phone }, { onConflict: 'id' });
+        if (profileError) console.warn('Profile save warning:', profileError.message);
+        setMessage('signup-message', 'Account created and login successful!');
+      } else {
+        setMessage('signup-message', 'Account created. Check your email to verify it, then log in.');
+      }
+    } catch (err) {
+      const msg = err?.message || 'Could not create account.';
+      setMessage('signup-message', msg, true);
+      if (/rate limit|security|seconds|too many requests/i.test(msg)) setMessage('signup-message', 'Security limit reached. Please wait before trying again. This limit is set by Supabase.', true);
+    } finally { authBusy = false; setBusy($('signup-btn'), false, '', 'Create account'); }
+  });
 
-async function loadMyOrders(){
-  const box=$('my-orders'); if(!box)return;
-  const {data:{user},error:authError}=await db.auth.getUser();
-  if(authError||!user){box.textContent='Log in to see your orders.';return;}
-  const {data,error}=await db.from('orders').select('order_number,total,payment_method,payment_status,order_status,created_at,courier_name,tracking_number').eq('customer_id',user.id).order('created_at',{ascending:false});
-  if(error){box.textContent='Could not load orders: '+error.message;return;}
-  box.innerHTML=(data||[]).map(o=>`<div class="product"><h3>${esc(o.order_number)}</h3><p>Total: ${money(o.total)}</p><p>Payment: ${esc(o.payment_method)} / ${esc(o.payment_status)}</p><p>Order status: ${esc(o.order_status)}</p>${o.courier_name?`<p>Courier: ${esc(o.courier_name)}</p>`:''}${o.tracking_number?`<p>Tracking: ${esc(o.tracking_number)}</p>`:''}<p class="small">${o.created_at?new Date(o.created_at).toLocaleString('en-IN'):''}</p></div>`).join('')||'<p>No orders yet.</p>';
-}
+  $('login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (authBusy) return;
+    const email = $('login-email').value.trim(), password = $('login-password').value;
+    if (!email || !password) return setMessage('login-message', 'Enter your email and password.', true);
+    authBusy = true; setBusy($('login-btn'), true, 'Signing in…', 'Login');
+    setMessage('login-message', 'Login request sent. Please wait…');
+    try {
+      const { data, error } = await db.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      applyAuth(data.user || data.session?.user || null);
+      setMessage('login-message', 'Login successful! Welcome back.');
+      $('login-form').reset();
+    } catch (err) { setMessage('login-message', err?.message || 'Login failed. Please try again.', true); }
+    finally { authBusy = false; setBusy($('login-btn'), false, '', 'Login'); }
+  });
 
-async function submitReview(){
-  const {data:{user}}=await db.auth.getUser(); if(!user)return message('review-message','Please log in before submitting a review.');
-  const productId=$('review-product')?.value||''; const rating=Number($('review-rating')?.value); const comment=$('review-comment')?.value.trim()||'';
-  if(!productId||!Number.isInteger(rating)||rating<1||rating>5)return message('review-message','Select a product and enter a rating from 1 to 5.');
-  const {error}=await db.from('reviews').insert({product_id:productId,customer_id:user.id,customer_name:user.user_metadata?.full_name||user.email||'Customer',rating,comment});
-  if(error)return message('review-message',error.message);
-  message('review-message','Thank you! Your review has been submitted.'); $('review-comment').value='';
-}
+  async function loadProfile() {
+    if (!currentUser) return;
+    const { data, error } = await db.from('profiles').select('phone,address,city,state,pincode').eq('id', currentUser.id).maybeSingle();
+    if (error) { setMessage('profile-message', error.message, true); return; }
+    $('profile-phone').value = data?.phone || currentUser.user_metadata?.phone || '';
+    $('profile-address').value = data?.address || '';
+    $('profile-city').value = data?.city || '';
+    $('profile-state').value = data?.state || '';
+    $('profile-pincode').value = data?.pincode || '';
+  }
+  $('delivery-form').addEventListener('submit', async e => {
+    e.preventDefault(); if (!currentUser) return;
+    const payload = { id: currentUser.id, phone: $('profile-phone').value.trim(), address: $('profile-address').value.trim(), city: $('profile-city').value.trim(), state: $('profile-state').value.trim(), pincode: $('profile-pincode').value.trim() };
+    setMessage('profile-message', 'Saving delivery details…');
+    const { error } = await db.from('profiles').upsert(payload, { onConflict: 'id' });
+    setMessage('profile-message', error ? error.message : 'Delivery details saved.', !!error);
+  });
 
-// Restore the customer's persisted session on every page visit.
-db.auth.onAuthStateChange((_event,session)=>{
-  updateAuthUI(session?.user||null);
-  if(session?.user) setTimeout(()=>loadMyOrders(),0);
-  else message('my-orders','Log in to see your orders.');
-});
+  $('logout-btn').addEventListener('click', async () => {
+    const b = $('logout-btn'); setBusy(b, true, 'Signing out…', 'Logout');
+    const { error } = await db.auth.signOut();
+    setBusy(b, false, '', 'Logout');
+    if (error) alert(error.message); else { applyAuth(null); setMessage('login-message', 'You have been logged out.'); }
+  });
 
-document.addEventListener('DOMContentLoaded',async()=>{
-  await loadStore();
-  const {data:{session}}=await db.auth.getSession();
-  updateAuthUI(session?.user||null);
-  if(session?.user){await saveProfile(session.user);await loadMyOrders();}
-});
+  async function loadStore() {
+    const [p, c] = await Promise.all([
+      db.from('products').select('*').eq('is_available', true).order('created_at', { ascending: false }),
+      db.from('categories').select('*').order('name')
+    ]);
+    if (p.error) { $('products').innerHTML = `<p class="muted">Could not load products: ${esc(p.error.message)}</p>`; return; }
+    products = p.data || []; categories = c.data || [];
+    $('category-filter').innerHTML = '<option value="">All categories</option>' + categories.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    $('review-product').innerHTML = '<option value="">Select a product</option>' + products.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    renderProducts(); renderCart();
+  }
+  function renderProducts() {
+    const term = $('search').value.trim().toLowerCase(), cat = $('category-filter').value;
+    const list = products.filter(p => String(p.name || '').toLowerCase().includes(term) && (!cat || p.category_id === cat));
+    $('products').innerHTML = list.length ? list.map(p => `<article class="product-card"><div class="product-image-wrap"><img loading="lazy" src="${esc(p.image_url || '')}" alt="${esc(p.name)}" onerror="this.style.opacity='.25';this.alt='Image unavailable'"></div><div class="product-info"><h3>${esc(p.name)}</h3><p class="product-description">${esc(p.description || '')}</p><div class="price-row"><span class="price">${money(p.price)}</span>${p.old_price ? `<span class="old-price">${money(p.old_price)}</span>` : ''}</div><div class="stock">${p.is_preorder ? 'Pre-order available' : (Number(p.stock) > 0 ? `${Number(p.stock)} in stock` : 'Currently out of stock')}</div><div class="product-actions"><button class="button primary" type="button" data-add="${esc(p.id)}" ${(!p.is_preorder && Number(p.stock) <= 0) ? 'disabled' : ''}>Add to cart</button></div></div></article>`).join('') : '<p class="muted">No products found.</p>';
+  }
+  $('search').addEventListener('input', renderProducts);
+  $('category-filter').addEventListener('change', renderProducts);
+  $('products').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) addToCart(b.dataset.add); });
+  function saveCart() { localStorage.setItem('xs_cart', JSON.stringify(cart)); }
+  function addToCart(id) { const p = products.find(x => x.id === id); if (!p) return; const item = cart.find(x => x.id === id); if (item) item.quantity += 1; else cart.push({ id, quantity: 1 }); saveCart(); renderCart(); }
+  function renderCart() {
+    const count = cart.reduce((s, x) => s + Number(x.quantity || 0), 0); $('cart-count').textContent = count;
+    const rows = cart.map(x => { const p = products.find(z => z.id === x.id); return p ? { ...p, quantity: x.quantity } : null; }).filter(Boolean);
+    const total = rows.reduce((s, p) => s + Number(p.price) * p.quantity, 0);
+    $('cart-total').textContent = money(total);
+    $('cart-items').innerHTML = rows.length ? rows.map(p => `<div class="cart-row"><div><strong>${esc(p.name)}</strong><small>${money(p.price)} each</small></div><div class="qty-controls"><button type="button" data-qty="-1" data-id="${esc(p.id)}" aria-label="Decrease quantity">−</button><span>${p.quantity}</span><button type="button" data-qty="1" data-id="${esc(p.id)}" aria-label="Increase quantity">+</button><button type="button" data-remove="${esc(p.id)}" aria-label="Remove item">Remove</button></div></div>`).join('') : '<p class="muted">Your cart is empty.</p>';
+    $('cod-btn').disabled = !rows.length; $('upi-btn').disabled = !rows.length;
+  }
+  $('cart-items').addEventListener('click', e => { const q = e.target.closest('[data-qty]'), r = e.target.closest('[data-remove]'); if (q) { const x = cart.find(x => x.id === q.dataset.id); if (x) x.quantity = Math.max(1, x.quantity + Number(q.dataset.qty)); } if (r) cart = cart.filter(x => x.id !== r.dataset.remove); saveCart(); renderCart(); });
+
+  async function placeOrder(method) {
+    if (!currentUser) { setMessage('checkout-message', 'Please log in before placing an order.', true); $('account-section').scrollIntoView({ behavior: 'smooth' }); return; }
+    const items = cart.map(x => ({ product_id: x.id, quantity: x.quantity }));
+    if (!items.length) return setMessage('checkout-message', 'Your cart is empty.', true);
+    const b = method === 'COD' ? $('cod-btn') : $('upi-btn'); setBusy(b, true, 'Placing order…', method === 'COD' ? 'Place COD order' : 'Place UPI order');
+    setMessage('checkout-message', 'Order request sent. Please wait…');
+    try {
+      const { data: profile } = await db.from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
+      const name = profile?.full_name || currentUser.user_metadata?.full_name || currentUser.email;
+      const phone = profile?.phone || currentUser.user_metadata?.phone || '';
+      const address = profile?.address || '', city = profile?.city || '', state = profile?.state || '', pincode = profile?.pincode || '';
+      if (!phone || !address || !city || !state || !pincode) throw new Error('Please complete your delivery details in your account profile before checkout.');
+      const { data, error } = await db.rpc('create_store_order', { p_customer_name: name, p_phone: phone, p_address: address, p_city: city, p_state: state, p_pincode: pincode, p_items: items, p_payment_method: method });
+      if (error) throw error;
+      const orderId = data;
+      cart = []; saveCart(); renderCart();
+      if (method === 'UPI') {
+        setMessage('checkout-message', `Order created (${String(orderId).slice(0,8)}). Opening configured UPI checkout…`);
+        location.href = `upi-checkout.html?order=${encodeURIComponent(orderId)}`;
+      } else {
+        setMessage('checkout-message', `Order placed successfully! Order reference: ${String(orderId).slice(0,8)}.`);
+        await loadOrders();
+      }
+    } catch (err) { setMessage('checkout-message', err?.message || 'Could not place order.', true); }
+    finally { setBusy(b, false, '', method === 'COD' ? 'Place COD order' : 'Place UPI order'); }
+  }
+  $('cod-btn').addEventListener('click', () => placeOrder('COD'));
+  $('upi-btn').addEventListener('click', () => placeOrder('UPI'));
+
+  async function loadOrders() {
+    if (!currentUser) return;
+    const { data, error } = await db.from('orders').select('*').eq('customer_id', currentUser.id).order('created_at', { ascending: false });
+    if (error) { $('my-orders').innerHTML = `<p class="muted">Could not load orders: ${esc(error.message)}</p>`; return; }
+    $('my-orders').innerHTML = data?.length ? data.map(o => `<div class="order-card"><div class="order-top"><strong>Order ${esc(o.order_number || String(o.id).slice(0,8))}</strong><span class="tag">${esc(o.order_status || 'New')}</span></div><p class="muted">${new Date(o.created_at).toLocaleString('en-IN')} · ${esc(o.payment_method || 'COD')} · Payment: ${esc(o.payment_status || 'Pending')}</p><strong>${money(o.total)}</strong>${o.tracking_number ? `<p class="muted">Tracking: ${esc(o.courier_name || '')} ${esc(o.tracking_number)}</p>` : ''}</div>`).join('') : '<p class="muted">No orders yet.</p>';
+  }
+  $('refresh-orders').addEventListener('click', loadOrders);
+  $('review-form').addEventListener('submit', async e => {
+    e.preventDefault(); if (!currentUser) return setMessage('review-message', 'Please log in to submit a review.', true);
+    const product_id = $('review-product').value, rating = Number($('review-rating').value), comment = $('review-comment').value.trim();
+    if (!product_id) return setMessage('review-message', 'Select a product first.', true);
+    setMessage('review-message', 'Submitting review…');
+    const customer_name = currentUser.user_metadata?.full_name || currentUser.email || 'Customer';
+    const { error } = await db.from('reviews').insert({ product_id, customer_id: currentUser.id, customer_name, rating, comment });
+    setMessage('review-message', error ? error.message : 'Review submitted successfully.', !!error);
+    if (!error) $('review-form').reset();
+  });
+
+  refreshAuth(); loadStore();
+})();
