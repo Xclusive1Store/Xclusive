@@ -1,0 +1,10 @@
+-- Reference schema for NEW pre-booking tables is in migrations.sql.
+-- Existing tables (profiles, admin_users, categories, products, orders, order_items,
+-- reviews, return_requests, payment_settings) are intentionally preserved.
+-- Inspect actual columns and existing RLS before deploying. This project expects:
+-- products: id uuid, name text, description text, price numeric, old_price numeric nullable,
+-- image_url text nullable, category_id uuid nullable, stock integer, available boolean,
+-- created_at timestamptz.
+-- categories: id uuid, name text.
+-- profiles: id uuid references auth.users, full_name text, phone text.
+-- Do not run destructive reset scripts. Legacy payment-related objects are not called by this project.

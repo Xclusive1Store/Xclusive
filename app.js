@@ -1,0 +1,1 @@
+import {getSupabase} from './supabase.js';import {nav,cartCount,toast} from './ui.js';nav();cartCount();(async()=>{try{const s=await getSupabase();const {data:{session}}=await s.auth.getSession();if(session)document.querySelectorAll('a[href="login.html"]').forEach(a=>{a.textContent='Account';a.href='profile.html'})}catch(e){console.info('Supabase setup pending:',e.message)}})();
